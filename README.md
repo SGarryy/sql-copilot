@@ -115,3 +115,10 @@ Evaluated across 25 queries (21 tiered analytics queries + 4 adversarial prompt-
 | Self-Healing | `medium` | 100.0 | 1330.9 |
 | Self-Healing | `hard` | 100.0 | 2921.3 |
 | Self-Healing | `adversarial` | 75.0 | 2629.3 |
+
+---
+
+## License
+
+Distributed under the MIT License. See LICENSE for details.
+
