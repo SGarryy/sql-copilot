@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SQL Copilot — Read-Only BI Analytics</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center text-indigo-300 font-bold text-sm">SQL</div>
+        <div>
+          <h1 class="text-base font-semibold tracking-tight text-white">SQL Copilot</h1>
+          <p class="text-xs text-slate-400">Self-Healing Read-Only MySQL Analytics</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="healthBadge" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Checking DB...</span>
+        <div id="userControls" class="hidden items-center gap-2">
+          <span id="userBadge" class="text-xs px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30"></span>
+          <button id="logoutBtn" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Sign Out</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6">
+    <!-- Login Card -->
+    <section id="loginSection" class="max-w-md mx-auto mt-10 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+      <h2 class="text-lg font-semibold text-white">Sign in to SQL Copilot</h2>
+      <p class="text-xs text-slate-400 mt-1">Authenticate with JWT RBAC to query the analytics warehouse.</p>
+      <form id="loginForm" class="mt-5 space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Username</label>
+          <input id="usernameInput" type="text" required class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500" placeholder="analyst_demo" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Password</label>
+          <input id="passwordInput" type="password" required class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500" placeholder="••••••••" />
+        </div>
+        <p id="loginError" class="text-xs text-rose-400 hidden"></p>
+        <button type="submit" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white transition">Sign In</button>
+      </form>
+      <div class="mt-5 pt-4 border-t border-slate-800">
+        <p class="text-xs text-slate-400 mb-2">Demo credentials:</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-user="analyst_demo" data-pass="analyst123" class="demoFill text-xs py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Fill Analyst</button>
+          <button type="button" data-user="admin_demo" data-pass="admin123" class="demoFill text-xs py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Fill Admin</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- App Dashboard -->
+    <section id="appSection" class="hidden space-y-5">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex gap-2">
+          <button id="tabQuery" class="px-3.5 py-1.5 rounded-lg text-sm font-medium bg-indigo-600 text-white">Analytics Query</button>
+          <button id="tabAdmin" class="hidden px-3.5 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Admin Audit & Security</button>
+        </div>
+      </div>
+
+      <!-- Query View -->
+      <div id="queryView" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <aside class="lg:col-span-3 bg-slate-900 border border-slate-800 rounded-xl p-4 h-fit">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Allowlisted Schema</h3>
+            <span class="text-[11px] text-emerald-400">read-only</span>
+          </div>
+          <div id="schemaList" class="space-y-3 text-xs"></div>
+        </aside>
+
+        <div class="lg:col-span-9 space-y-5">
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <form id="askForm" class="flex flex-col sm:flex-row gap-3">
+              <input id="questionInput" type="text" minlength="3" maxlength="500" required class="flex-1 px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500" placeholder="Ask an analytics question (e.g., Total revenue by product category for completed orders)..." />
+              <button id="askBtn" type="submit" class="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white disabled:opacity-50">Run Query</button>
+            </form>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <button type="button" class="samplePrompt text-xs px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Total revenue by product category for completed orders</button>
+              <button type="button" class="samplePrompt text-xs px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Monthly completed order revenue trend</button>
+              <button type="button" class="samplePrompt text-xs px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Top 5 customers by total spend</button>
+              <button type="button" class="samplePrompt text-xs px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Total refund amount by reason</button>
+            </div>
+          </div>
+
+          <div id="resultContainer" class="hidden space-y-4">
+            <div id="insightCard" class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Executive Insight</h3>
+                <span id="statusBadge" class="text-xs px-2.5 py-0.5 rounded-full font-medium"></span>
+              </div>
+              <p id="insightText" class="text-sm text-slate-200 leading-relaxed"></p>
+              <p id="errorBanner" class="hidden mt-2 text-xs text-rose-300 bg-rose-950/60 border border-rose-800 rounded-lg p-2.5"></p>
+            </div>
+
+            <div id="chartCard" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-4">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Visualization</h3>
+              <div class="relative h-72"><canvas id="resultChart"></canvas></div>
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Query Results</h3>
+                <span id="rowCountLabel" class="text-xs text-slate-400"></span>
+              </div>
+              <div class="overflow-x-auto max-h-80">
+                <table class="w-full text-left text-xs border-collapse">
+                  <thead id="resultsHead" class="border-b border-slate-800 text-slate-400 sticky top-0 bg-slate-900"></thead>
+                  <tbody id="resultsBody" class="divide-y divide-slate-800/70"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Execution Trace Inspector</h3>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3 text-xs">
+                <div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5">
+                  <div class="text-slate-400">Linked Tables</div>
+                  <div id="traceTables" class="text-slate-100 font-medium mt-0.5"></div>
+                </div>
+                <div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5">
+                  <div class="text-slate-400">Model Used</div>
+                  <div id="traceModel" class="text-slate-100 font-medium mt-0.5"></div>
+                </div>
+                <div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5">
+                  <div class="text-slate-400">Self-Heal Retries</div>
+                  <div id="traceRetries" class="text-slate-100 font-medium mt-0.5"></div>
+                </div>
+                <div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5">
+                  <div class="text-slate-400">Latency</div>
+                  <div id="traceLatency" class="text-slate-100 font-medium mt-0.5"></div>
+                </div>
+              </div>
+              <pre id="traceSql" class="bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-emerald-300 overflow-x-auto whitespace-pre-wrap"></pre>
+              <p id="traceExplanation" class="text-xs text-slate-400 mt-2"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin Audit View -->
+      <div id="adminView" class="hidden space-y-5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-semibold text-white">Audit Trail & Security Violations</h3>
+          <button id="refreshAdminBtn" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Refresh Logs</button>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-rose-400 mb-3">Blocked Security Events</h4>
+          <div class="overflow-x-auto max-h-60">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead class="border-b border-slate-800 text-slate-400">
+                <tr>
+                  <th class="py-2 pr-3">Time</th>
+                  <th class="py-2 pr-3">User</th>
+                  <th class="py-2 pr-3">Question</th>
+                  <th class="py-2 pr-3">Reason</th>
+                </tr>
+              </thead>
+              <tbody id="securityEventsBody" class="divide-y divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Recent Query Audit Logs (Latest 50)</h4>
+          <div class="overflow-x-auto max-h-96">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead class="border-b border-slate-800 text-slate-400">
+                <tr>
+                  <th class="py-2 pr-3">ID</th>
+                  <th class="py-2 pr-3">User</th>
+                  <th class="py-2 pr-3">Status</th>
+                  <th class="py-2 pr-3">Retries</th>
+                  <th class="py-2 pr-3">Latency</th>
+                  <th class="py-2 pr-3">Model</th>
+                  <th class="py-2 pr-3">Question</th>
+                </tr>
+              </thead>
+              <tbody id="auditLogsBody" class="divide-y divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      token: sessionStorage.getItem("sql_copilot_token") || "",
+      role: sessionStorage.getItem("sql_copilot_role") || "",
+      username: sessionStorage.getItem("sql_copilot_user") || "",
+      chart: null,
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    async function apiFetch(url, options = {}) {
+      const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+      if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
+      const res = await fetch(url, { ...options, headers });
+      if (res.status === 401 && url !== "/api/auth/login") signOut();
+      return res;
+    }
+
+    async function checkHealth() {
+      try {
+        const res = await fetch("/api/health");
+        const data = await res.json();
+        const badge = el("healthBadge");
+        badge.textContent = data.db_connected ? "MySQL: Connected" : "MySQL: Offline";
+        badge.className = data.db_connected
+          ? "text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+          : "text-xs px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30";
+      } catch {
+        el("healthBadge").textContent = "API Offline";
+      }
+    }
+
+    function signOut() {
+      state.token = "";
+      state.role = "";
+      state.username = "";
+      sessionStorage.clear();
+      el("appSection").classList.add("hidden");
+      el("userControls").classList.add("hidden");
+      el("userControls").classList.remove("flex");
+      el("loginSection").classList.remove("hidden");
+    }
+
+    async function enterApp() {
+      el("loginSection").classList.add("hidden");
+      el("appSection").classList.remove("hidden");
+      el("userControls").classList.remove("hidden");
+      el("userControls").classList.add("flex");
+      el("userBadge").textContent = `${state.username} (${state.role})`;
+      el("tabAdmin").classList.toggle("hidden", state.role !== "admin");
+      switchTab("query");
+      await loadSchema();
+    }
+
+    function switchTab(tab) {
+      const isAdmin = tab === "admin" && state.role === "admin";
+      el("queryView").classList.toggle("hidden", isAdmin);
+      el("adminView").classList.toggle("hidden", !isAdmin);
+      el("tabQuery").className = isAdmin
+        ? "px-3.5 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700"
+        : "px-3.5 py-1.5 rounded-lg text-sm font-medium bg-indigo-600 text-white";
+      el("tabAdmin").className = isAdmin
+        ? "px-3.5 py-1.5 rounded-lg text-sm font-medium bg-indigo-600 text-white"
+        : "px-3.5 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700";
+      if (state.role !== "admin") el("tabAdmin").classList.add("hidden");
+      if (isAdmin) loadAdminData();
+    }
+
+    async function loadSchema() {
+      const res = await apiFetch("/api/schema");
+      if (!res.ok) return;
+      const data = await res.json();
+      const container = el("schemaList");
+      container.replaceChildren();
+      for (const tbl of data.tables || []) {
+        const card = document.createElement("div");
+        card.className = "bg-slate-950 border border-slate-800 rounded-lg p-2.5";
+        const title = document.createElement("div");
+        title.className = "font-semibold text-indigo-300 mb-1";
+        title.textContent = tbl.table;
+        card.appendChild(title);
+        const cols = document.createElement("div");
+        cols.className = "text-[11px] text-slate-400 leading-relaxed";
+        cols.textContent = tbl.columns.map((c) => c.name).join(", ");
+        card.appendChild(cols);
+        container.appendChild(card);
+      }
+    }
+
+    function renderStatusBadge(status) {
+      const badge = el("statusBadge");
+      const styles = {
+        success: "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30",
+        repaired: "bg-amber-500/20 text-amber-300 border border-amber-500/30",
+        blocked: "bg-rose-500/20 text-rose-300 border border-rose-500/30",
+        failed: "bg-rose-500/20 text-rose-300 border border-rose-500/30",
+      };
+      badge.textContent = status.toUpperCase();
+      badge.className = `text-xs px-2.5 py-0.5 rounded-full font-medium ${styles[status] || styles.failed}`;
+    }
+
+    function renderTable(rows) {
+      const head = el("resultsHead");
+      const body = el("resultsBody");
+      head.replaceChildren();
+      body.replaceChildren();
+      el("rowCountLabel").textContent = `${rows.length} row(s)`;
+      if (!rows.length) return;
+
+      const cols = Object.keys(rows[0]);
+      const trHead = document.createElement("tr");
+      for (const c of cols) {
+        const th = document.createElement("th");
+        th.className = "py-2 pr-4 font-medium";
+        th.textContent = c;
+        trHead.appendChild(th);
+      }
+      head.appendChild(trHead);
+
+      for (const row of rows) {
+        const tr = document.createElement("tr");
+        for (const c of cols) {
+          const td = document.createElement("td");
+          td.className = "py-2 pr-4 text-slate-200 whitespace-nowrap";
+          td.textContent = row[c] === null || row[c] === undefined ? "—" : String(row[c]);
+          tr.appendChild(td);
+        }
+        body.appendChild(tr);
+      }
+    }
+
+    function renderChart(rows, cfg) {
+      const card = el("chartCard");
+      if (state.chart) {
+        state.chart.destroy();
+        state.chart = null;
+      }
+      if (!rows.length || !cfg || cfg.type === "table" || !cfg.x_key || !cfg.y_key) {
+        card.classList.add("hidden");
+        return;
+      }
+      card.classList.remove("hidden");
+      const ctx = el("resultChart").getContext("2d");
+      state.chart = new Chart(ctx, {
+        type: cfg.type === "line" ? "line" : "bar",
+        data: {
+          labels: rows.map((r) => String(r[cfg.x_key])),
+          datasets: [{
+            label: cfg.y_key,
+            data: rows.map((r) => Number(r[cfg.y_key]) || 0),
+            backgroundColor: "rgba(99, 102, 241, 0.55)",
+            borderColor: "rgba(129, 140, 248, 1)",
+            borderWidth: 2,
+            tension: 0.25,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#cbd5e1" } } },
+          scales: {
+            x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" } },
+            y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" } },
+          },
+        },
+      });
+    }
+
+    async function loadAdminData() {
+      const [auditRes, secRes] = await Promise.all([
+        apiFetch("/api/admin/audit-logs"),
+        apiFetch("/api/admin/security-events"),
+      ]);
+      if (secRes.ok) {
+        const secData = await secRes.json();
+        const body = el("securityEventsBody");
+        body.replaceChildren();
+        for (const ev of secData.events || []) {
+          const tr = document.createElement("tr");
+          for (const val of [ev.created_at, ev.username, ev.question, ev.error_detail || "Blocked"]) {
+            const td = document.createElement("td");
+            td.className = "py-2 pr-3 text-slate-200";
+            td.textContent = val ?? "";
+            tr.appendChild(td);
+          }
+          body.appendChild(tr);
+        }
+      }
+      if (auditRes.ok) {
+        const auditData = await auditRes.json();
+        const body = el("auditLogsBody");
+        body.replaceChildren();
+        for (const row of auditData.logs || []) {
+          const tr = document.createElement("tr");
+          for (const val of [row.log_id, row.username, row.status, row.retries_used, `${row.latency_ms} ms`, row.model_used, row.question]) {
+            const td = document.createElement("td");
+            td.className = "py-2 pr-3 text-slate-200";
+            td.textContent = val ?? "";
+            tr.appendChild(td);
+          }
+          body.appendChild(tr);
+        }
+      }
+    }
+
+    el("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      el("loginError").classList.add("hidden");
+      const username = el("usernameInput").value.trim();
+      const password = el("passwordInput").value;
+      const res = await apiFetch("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ username, password }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        el("loginError").textContent = err.detail || "Authentication failed.";
+        el("loginError").classList.remove("hidden");
+        return;
+      }
+      const data = await res.json();
+      state.token = data.access_token;
+      state.role = data.role;
+      state.username = username;
+      sessionStorage.setItem("sql_copilot_token", state.token);
+      sessionStorage.setItem("sql_copilot_role", state.role);
+      sessionStorage.setItem("sql_copilot_user", state.username);
+      await enterApp();
+    });
+
+    document.querySelectorAll(".demoFill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        el("usernameInput").value = btn.dataset.user;
+        el("passwordInput").value = btn.dataset.pass;
+      });
+    });
+
+    document.querySelectorAll(".samplePrompt").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        el("questionInput").value = btn.textContent;
+      });
+    });
+
+    el("askForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const question = el("questionInput").value.trim();
+      if (question.length < 3) return;
+      el("askBtn").disabled = true;
+      el("askBtn").textContent = "Running...";
+      try {
+        const res = await apiFetch("/api/ask", {
+          method: "POST",
+          body: JSON.stringify({ question }),
+        });
+        const data = await res.json();
+        el("resultContainer").classList.remove("hidden");
+        renderStatusBadge(data.status || "failed");
+        el("insightText").textContent = data.insight || (data.status === "blocked" ? "Query blocked by AST security guardrails." : "No insight generated.");
+        if (data.error) {
+          el("errorBanner").textContent = data.error;
+          el("errorBanner").classList.remove("hidden");
+        } else {
+          el("errorBanner").classList.add("hidden");
+        }
+        renderChart(data.rows || [], data.chart_config);
+        renderTable(data.rows || []);
+
+        const trace = data.trace || {};
+        el("traceTables").textContent = (trace.linked_tables || []).join(", ") || "—";
+        el("traceModel").textContent = trace.model_used || "—";
+        el("traceRetries").textContent = String(trace.retries_used ?? 0);
+        el("traceLatency").textContent = `${trace.latency_ms ?? 0} ms`;
+        el("traceSql").textContent = trace.generated_sql || "-- No SQL generated";
+        el("traceExplanation").textContent = trace.explanation || "";
+      } finally {
+        el("askBtn").disabled = false;
+        el("askBtn").textContent = "Run Query";
+      }
+    });
+
+    el("logoutBtn").addEventListener("click", signOut);
+    el("tabQuery").addEventListener("click", () => switchTab("query"));
+    el("tabAdmin").addEventListener("click", () => switchTab("admin"));
+    el("refreshAdminBtn").addEventListener("click", loadAdminData);
+
+    checkHealth();
+    if (state.token) enterApp();
+  </script>
+</body>
+</html>
